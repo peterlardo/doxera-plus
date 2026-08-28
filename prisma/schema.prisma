@@ -1,0 +1,522 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider     = "mysql"
+  url          = env("DATABASE_URL")
+  relationMode = "prisma"
+}
+
+enum DossierStatus {
+  NOUVEAU
+  EN_COURS
+  EN_ATTENTE
+  CLOS
+  ANNULE
+  REJETE
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+model Entity {
+  id             String         @id @default(cuid())
+  code           String         @unique
+  name           String
+  description    String?
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  organizations  Organization[]
+
+  @@map("entities")
+}
+
+model Organization {
+  id             String         @id @default(cuid())
+  code           String         @unique
+  name           String
+  description    String?
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  entityId       String
+  entity         Entity         @relation(fields: [entityId], references: [id])
+  divisions      Division[]
+
+  @@map("organizations")
+}
+
+model Division {
+  id             String         @id @default(cuid())
+  code           String         @unique
+  name           String
+  description    String?
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+  services       Service[]
+  targetTransmissions Transmission[] @relation("DivisionTarget")
+
+  @@map("divisions")
+}
+
+model Service {
+  id             String         @id @default(cuid())
+  code           String         @unique
+  name           String
+  description    String?
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  divisionId     String
+  division       Division       @relation(fields: [divisionId], references: [id])
+  users          User[]
+  dossiers       Dossier[]
+  serviceAccess  UserServiceAccess[]
+  targetTransmissions Transmission[] @relation("ServiceTarget")
+
+  @@map("services")
+}
+
+model User {
+  id                   String          @id @default(cuid())
+  email                String          @unique
+  login                String          @unique
+  password             String
+  firstName            String
+  lastName             String
+  phone                String?
+  isActive             Boolean         @default(true)
+  role                 UserRole        @default(USER)
+  profile              String?         @default("STANDARD")
+  confidentialityLevel Int             @default(1)
+  visibilityLevel      Int             @default(5)
+  modules              Json?           @map("modules")
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  serviceId            String
+  service              Service         @relation(fields: [serviceId], references: [id])
+
+  serviceAccess        UserServiceAccess[]
+
+  accounts             Account[]
+  sessions             Session[]
+
+  createdDossiers      Dossier[]       @relation("DossierCreator")
+  dossierAssignments   DossierPerson[]
+  sentTransmissions    Transmission[]  @relation("TransmissionSender")
+  receivedTransmissions Transmission[] @relation("TransmissionReceiver")
+  uploadedDocuments    Document[]
+  actionLogs           ActionLog[]
+  notifications        Notification[]
+  workflowValidations  DossierWorkflowStep[] @relation("WorkflowValidation")
+  groupMembers         GroupMember[]
+
+  @@map("users")
+}
+
+enum UserRole {
+  ADMIN
+  SUPERVISOR
+  USER
+}
+
+model UserServiceAccess {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  serviceId String
+  service   Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, serviceId])
+  @@map("user_service_access")
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  dossiers    Dossier[]
+  templates   DossierTemplate[]
+
+  @@map("categories")
+}
+
+model Genre {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  dossiers    Dossier[]
+  templates   DossierTemplate[]
+
+  @@map("genres")
+}
+
+model DossierType {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  dossiers    Dossier[]
+  templates   DossierTemplate[]
+
+  @@map("dossier_types")
+}
+
+model Priority {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  level       Int      @default(0)
+  color       String   @default("#6b7280")
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  dossiers    Dossier[]
+  templates   DossierTemplate[]
+
+  @@map("priorities")
+}
+
+model ConfidentialityLevel {
+  id          String   @id @default(cuid())
+  level       Int      @unique
+  name        String
+  description String?
+  color       String   @default("#6b7280")
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  dossiers    Dossier[]
+
+  @@map("confidentiality_levels")
+}
+
+model VisibilityLevel {
+  id          String   @id @default(cuid())
+  level       Int      @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  dossiers    Dossier[]
+
+  @@map("visibility_levels")
+}
+
+model PersonRole {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  dossierPersons DossierPerson[]
+
+  @@map("person_roles")
+}
+
+model Group {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members     GroupMember[]
+  targetTransmissions Transmission[] @relation("GroupTarget")
+
+  @@map("groups")
+}
+
+model GroupMember {
+  id      String @id @default(cuid())
+  groupId String
+  group   Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@map("group_members")
+}
+
+model DossierTemplate {
+  id            String   @id @default(cuid())
+  name          String
+  description   String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  categoryId    String
+  category      Category     @relation(fields: [categoryId], references: [id])
+  genreId       String
+  genre         Genre        @relation(fields: [genreId], references: [id])
+  dossierTypeId String
+  dossierType   DossierType  @relation(fields: [dossierTypeId], references: [id])
+  priorityId    String
+  priority      Priority     @relation(fields: [priorityId], references: [id])
+
+  steps         DossierTemplateStep[]
+
+  @@map("dossier_templates")
+}
+
+model DossierTemplateStep {
+  id          String   @id @default(cuid())
+  order       Int
+  name        String
+  description String?
+
+  templateId  String
+  template    DossierTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@map("dossier_template_steps")
+}
+
+model Dossier {
+  id                String         @id @default(cuid())
+  title             String
+  description       String?
+  reference         String         @unique
+  status            DossierStatus  @default(NOUVEAU)
+  deadline          DateTime?
+  closureComment    String?
+  deletedAt         DateTime?
+  archivedAt        DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  serviceId         String
+  service           Service        @relation(fields: [serviceId], references: [id])
+  categoryId        String
+  category          Category       @relation(fields: [categoryId], references: [id])
+  genreId           String
+  genre             Genre          @relation(fields: [genreId], references: [id])
+  dossierTypeId     String
+  dossierType       DossierType    @relation(fields: [dossierTypeId], references: [id])
+  priorityId        String
+  priority          Priority       @relation(fields: [priorityId], references: [id])
+  confidentialityId String
+  confidentiality   ConfidentialityLevel @relation(fields: [confidentialityId], references: [id])
+  visibilityId      String?
+  visibility        VisibilityLevel?    @relation(fields: [visibilityId], references: [id])
+  creatorId         String
+  creator           User           @relation("DossierCreator", fields: [creatorId], references: [id])
+
+  persons           DossierPerson[]
+  documents         Document[]
+  transmissions     Transmission[]
+  actionLogs        ActionLog[]
+  notifications     Notification[]
+  workflow          DossierWorkflow?
+
+  @@index([status])
+  @@index([serviceId])
+  @@index([creatorId])
+  @@index([deletedAt])
+  @@index([archivedAt])
+  @@index([deadline])
+  @@index([visibilityId])
+  @@map("dossiers")
+}
+
+model DossierPerson {
+  id         String     @id @default(cuid())
+  dossierId  String
+  dossier    Dossier    @relation(fields: [dossierId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User       @relation(fields: [userId], references: [id])
+  roleId     String
+  role       PersonRole @relation(fields: [roleId], references: [id])
+
+  @@unique([dossierId, userId, roleId])
+  @@map("dossier_persons")
+}
+
+model Document {
+  id          String    @id @default(cuid())
+  fileName    String
+  originalName String
+  mimeType    String
+  fileSize    Int
+  filePath    String
+  description String?
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  dossierId   String
+  dossier     Dossier   @relation(fields: [dossierId], references: [id], onDelete: Cascade)
+  uploadedById String?
+  uploadedBy  User?     @relation(fields: [uploadedById], references: [id])
+
+  @@map("documents")
+}
+
+model Transmission {
+  id              String   @id @default(cuid())
+  recommendations String?
+  priority        String?
+  deadline        DateTime?
+  comment         String?
+  status          String   @default("ENVOYE")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  dossierId       String
+  dossier         Dossier  @relation(fields: [dossierId], references: [id], onDelete: Cascade)
+  senderId        String
+  sender          User     @relation("TransmissionSender", fields: [senderId], references: [id])
+  receiverId      String?
+  receiver        User?    @relation("TransmissionReceiver", fields: [receiverId], references: [id])
+  targetServiceId String?
+  targetService   Service? @relation("ServiceTarget", fields: [targetServiceId], references: [id])
+  targetDivisionId String?
+  targetDivision  Division? @relation("DivisionTarget", fields: [targetDivisionId], references: [id])
+  targetGroupId   String?
+  targetGroup     Group?   @relation("GroupTarget", fields: [targetGroupId], references: [id])
+
+  @@map("transmissions")
+}
+
+model ActionLog {
+  id          String   @id @default(cuid())
+  action      String
+  description String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  dossierId   String
+  dossier     Dossier  @relation(fields: [dossierId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([dossierId])
+  @@map("action_logs")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  type      String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  dossierId String
+  dossier   Dossier  @relation(fields: [dossierId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([dossierId])
+  @@map("notifications")
+}
+
+enum WorkflowStepStatus {
+  EN_ATTENTE
+  EN_COURS
+  VALIDE
+  REJETE
+}
+
+model DossierWorkflow {
+  id          String   @id @default(cuid())
+  name        String
+  status      String   @default("EN_COURS")
+  startedAt   DateTime @default(now())
+  completedAt DateTime?
+
+  dossierId   String   @unique
+  dossier     Dossier  @relation(fields: [dossierId], references: [id], onDelete: Cascade)
+  steps       DossierWorkflowStep[]
+
+  @@map("dossier_workflows")
+}
+
+model DossierWorkflowStep {
+  id           String             @id @default(cuid())
+  order        Int
+  name         String
+  status       WorkflowStepStatus @default(EN_ATTENTE)
+  comment      String?
+  deadlineDays Int?
+  validatedAt  DateTime?
+  ipAddress    String?
+
+  workflowId   String
+  workflow     DossierWorkflow   @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  validatorId  String?
+  validator    User?             @relation("WorkflowValidation", fields: [validatorId], references: [id])
+
+  @@map("dossier_workflow_steps")
+}
